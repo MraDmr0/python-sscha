@@ -225,6 +225,10 @@ py.install_sources([
   'Modules/cli.py',
   'Modules/Classify.py',
   'Modules/qClassify.py',
+  'Modules/TorchKernels.py',
+  'Modules/FourierBackend.py',
+
+
   ],
   subdir: 'sscha',
 )

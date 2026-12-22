@@ -34,8 +34,9 @@ Repository = "https://github.com/SSCHAcode/python-sscha"
 Issues = "https://github.com/SSCHAcode/python-sscha/issues"
 
 [project.optional-dependencies]
-# Fast Julia-accelerated fourier gradients. juliacall installs the Julia
+# Fast Torch or Julia-accelerated fourier gradients. juliacall installs the Julia
 # runtime automatically at first use, no further setup is required.
+torch = ["torch"]
 julia = ["juliacall"]
 pre-commit = [
     'pre-commit~=2.17',

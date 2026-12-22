@@ -229,9 +229,11 @@ class SSCHA_Minimizer(object):
         # It is used almost to check that no symmetry is broken along the minimization
         self.N_symmetries = 1
 
-        # Check if julia is available
+    
+        # Use the Fourier-space path (torch or Julia backend, see sscha.FourierBackend).
+        # The attribute keeps its historical name for backward compatibility.
         self.use_julia = False
-        if Ensemble.__JULIA_EXT__:
+        if Ensemble.__FOURIER_EXT__:
             self.use_julia = True
 
         # This is the maximum number of steps (if negative = infinity)
@@ -289,8 +291,9 @@ class SSCHA_Minimizer(object):
                 raise ValueError("Error, the step attribute {} must be positive ({} given)".format(name, value))
 
         if "use_julia" in name:
-            if value and not Ensemble.__JULIA_EXT__:
-                raise ValueError("Error, Julia is not available")
+            if value and not Ensemble.__FOURIER_EXT__:
+                raise ValueError("Error, no Fourier backend is available "
+                                 "(install torch or juliacall)")
 
     def set_minimization_step(self, step):
         """

@@ -84,31 +84,11 @@ except:
 __EPSILON__ =  1e-6
 __A_TO_BOHR__ = 1.889725989
 
-# The Julia runtime is booted lazily by JuliaExt at the first actual use
-# (e.g. the first fourier gradient evaluation), so that importing
-# sscha.Ensemble stays fast.
-import sscha.JuliaExt as JuliaExt
+import sscha.FourierBackend as FourierBackend
 
-
-class _LazyJuliaModule(object):
-    """Lazy stand-in for the old "import julia" module.
-
-    Accessing the .Main attribute initializes the Julia runtime (and includes
-    fourier_gradient.jl) on first use. All the julia.Main.xxx(...) call sites
-    below keep working unchanged with both the juliacall and pyjulia backends.
-    """
-    @property
-    def Main(self):
-        return JuliaExt.get_main()
-
-
-julia = _LazyJuliaModule()
-
-# Deprecated alias kept for backward compatibility: it only tells whether a
-# Julia backend is installed, the runtime is not initialized at import time.
-__JULIA_EXT__ = JuliaExt.available()
-__JULIA_ERROR__ = ""
-
+__FOURIER_EXT__ = FourierBackend.available()
+__JULIA_EXT__ = __FOURIER_EXT__ # deprecated alias of __FOURIER_EXT__, kept for backward compatibility
+__JULIA_ERROR__ = ""              # deprecated, kept for backward compatibility
 
 try:
     from ase.units import create_units
@@ -250,7 +230,7 @@ Error, the supercell does not match with the q grid of the dynamical matrix.
 
         # Flag to use the fourier gradient
         # If true, avoid to compute the forces in real space at all.
-        self.fourier_gradient = __JULIA_EXT__
+        self.fourier_gradient = __FOURIER_EXT__
 
         # Prepare the atoms in the supercell structure
         super_struct, itau = dyn0.structure.generate_supercell(self.supercell, get_itau=True)
@@ -285,7 +265,7 @@ Error, the supercell does not match with the q grid of the dynamical matrix.
                 self.dyn_0.structure.coords[self.itau[i] - 1, :]
         self.r_lat *= CC.Units.A_TO_BOHR
 
-        if __JULIA_EXT__:
+        if __FOURIER_EXT__:
             self.init_q_opposite()
 
         self.u_disps_original = np.zeros_like(self.u_disps)
@@ -470,7 +450,7 @@ Error, the supercell does not match with the q grid of the dynamical matrix.
         self.u_disps = self.u_disps_original.copy()
 
         if self.fourier_gradient:
-            self.u_disps_qspace = julia.Main.vector_r2q(
+            self.u_disps_qspace = FourierBackend.get().vector_r2q(
                 self.u_disps,
                 self.q_grid,
                 self.itau,
@@ -478,7 +458,7 @@ Error, the supercell does not match with the q grid of the dynamical matrix.
             )
             self.u_disps_original_qspace = self.u_disps_qspace.copy()
 
-            self.forces_qspace = julia.Main.vector_r2q(
+            self.forces_qspace = FourierBackend.get().vector_r2q(
                 self.forces.reshape((self.N, 3*nat_sc)),
                 self.q_grid,
                 self.itau,
@@ -486,17 +466,17 @@ Error, the supercell does not match with the q grid of the dynamical matrix.
             )
 
             # These should be in Ry/A to be consistent with the units
-            self.sscha_forces_qspace = -julia.Main.multiply_matrix_vector_fourier(
+            self.sscha_forces_qspace = -FourierBackend.get().multiply_matrix_vector_fourier(
                 dynq,
                 self.u_disps_qspace * CC.Units.A_TO_BOHR,
                 ) * CC.Units.A_TO_BOHR
 
-            self.sscha_energies[:] = -julia.Main.multiply_vector_vector_fourier(
+            self.sscha_energies[:] = -FourierBackend.get().multiply_vector_vector_fourier(
                 self.sscha_forces_qspace / CC.Units.A_TO_BOHR,
                 self.u_disps_qspace * CC.Units.A_TO_BOHR
             ) * 0.5 # The conversion is useless, keep it for clarity
 
-            self.sscha_forces = julia.Main.vector_q2r(
+            self.sscha_forces = FourierBackend.get().vector_q2r(
                 self.sscha_forces_qspace,
                 self.q_grid,
                 self.itau,
@@ -1283,13 +1263,13 @@ Error, the following stress files are missing from the ensemble:
 
         # Initialize the vectors in fourier space
         if self.fourier_gradient:
-            self.u_disps_qspace = julia.Main.vector_r2q(
+            self.u_disps_qspace = FourierBackend.get().vector_r2q(
                 self.u_disps,
                 self.q_grid,
                 self.itau,
                 self.r_lat
             )
-            self.u_disps_original_qspace = julia.Main.vector_r2q(
+            self.u_disps_original_qspace = FourierBackend.get().vector_r2q(
                 self.u_disps_original,
                 self.q_grid,
                 self.itau,
@@ -1305,11 +1285,11 @@ Error, the following stress files are missing from the ensemble:
             self.u_disps_original_qspace = self.u_disps_qspace.copy()
             self.forces_qspace = np.zeros_like(self.u_disps_qspace)
             # Forces in Ry/A and energies in Ry (as in init and update_weights_fourier)
-            self.sscha_forces_qspace = - julia.Main.multiply_matrix_vector_fourier(
+            self.sscha_forces_qspace = - FourierBackend.get().multiply_matrix_vector_fourier(
                 dynq,
                 self.u_disps_original_qspace * CC.Units.A_TO_BOHR,
             ) / CC.Units.BOHR_TO_ANGSTROM
-            self.sscha_energies[:] = -julia.Main.multiply_vector_vector_fourier(
+            self.sscha_energies[:] = -FourierBackend.get().multiply_vector_vector_fourier(
                 self.sscha_forces_qspace / CC.Units.A_TO_BOHR,
                 self.u_disps_original_qspace * CC.Units.A_TO_BOHR
             ) * 0.5
@@ -1352,7 +1332,7 @@ Error, the following stress files are missing from the ensemble:
         This subroutine identifies the inverse of each q point from the dynamical matrix"""
         if self.fourier_gradient:
             bg = self.current_dyn.structure.get_reciprocal_vectors() / (2* np.pi )
-            self.q_opposite_index = julia.Main.get_opposite_q(
+            self.q_opposite_index = FourierBackend.get().get_opposite_q(
                 np.array(self.current_dyn.q_tot, dtype = np.float64),
                 bg
             )
@@ -1701,7 +1681,7 @@ Error, the following stress files are missing from the ensemble:
             #self.current_pols = pols.copy()
 
 
-        # Get the dynq matrix in the correct format for the julia call
+        # Get the dynq matrix in the correct format for the Fourier backend
         t1 = time.time()
         nat = self.current_dyn.structure.N_atoms
         nq = len(self.current_dyn.q_tot)
@@ -1710,21 +1690,21 @@ Error, the following stress files are missing from the ensemble:
             dynq[:, :, i] = new_dynamical_matrix.dynmats[i]
         t2 = time.time()
         if timer:
-            timer.add_timer("Prepare dynq for julia", t2-t1)
+            timer.add_timer("Prepare dynq for Fourier backend", t2-t1)
 
         # Get the forces [Ry/A] and energies [Ry]
-        self.sscha_forces_qspace = - julia.Main.multiply_matrix_vector_fourier(
+        self.sscha_forces_qspace = - FourierBackend.get().multiply_matrix_vector_fourier(
                 dynq,
                 u_disp_fourier_new * CC.Units.A_TO_BOHR,
                 )  / CC.Units.BOHR_TO_ANGSTROM
 
-        self.sscha_energies[:] = -julia.Main.multiply_vector_vector_fourier(
+        self.sscha_energies[:] = -FourierBackend.get().multiply_vector_vector_fourier(
                 self.sscha_forces_qspace / CC.Units.A_TO_BOHR,
                 u_disp_fourier_new * CC.Units.A_TO_BOHR
                 ) * 0.5
 
         # Go back to real space and convert in Ry/Angstrom
-        # self.sscha_forces = julia.Main.vector_q2r(
+        # self.sscha_forces = FourierBackend.get().vector_q2r(
         #         forces_sscha_q,
         #         np.array(new_dynamical_matrix.q_tot),
         #         self.itau,
@@ -1816,13 +1796,13 @@ DETAILS OF ERROR:
 
         # Get the two covariance matrix
         t1 = time.time()
-        Y_qspace_new = julia.Main.get_upsilon_fourier(
+        Y_qspace_new = FourierBackend.get().get_upsilon_fourier(
             self.w_q_current,
             self.pols_q_current,
             self.current_dyn.structure.get_masses_array(),
             np.float64(self.current_T)
         )
-        Y_qspace_old = julia.Main.get_upsilon_fourier(
+        Y_qspace_old = FourierBackend.get().get_upsilon_fourier(
             self.w_q_0,
             self.pols_q_0,
             self.dyn_0.structure.get_masses_array(),
@@ -1834,17 +1814,17 @@ DETAILS OF ERROR:
             timer.add_timer("get upsilon fourier", t2-t1)
 
         # Get the <u | Y | u> in Fourier space
-        v_new  = julia.Main.multiply_matrix_vector_fourier(
+        v_new  = FourierBackend.get().multiply_matrix_vector_fourier(
             Y_qspace_new,
             u_disp_fourier_new)
-        v_old  = julia.Main.multiply_matrix_vector_fourier(
+        v_old  = FourierBackend.get().multiply_matrix_vector_fourier(
             Y_qspace_old,
             u_disp_fourier_old)
 
-        uYu_new = julia.Main.multiply_vector_vector_fourier(
+        uYu_new = FourierBackend.get().multiply_vector_vector_fourier(
             u_disp_fourier_new * CC.Units.A_TO_BOHR,
             v_new * CC.Units.A_TO_BOHR)
-        uYu_old = julia.Main.multiply_vector_vector_fourier(
+        uYu_old = FourierBackend.get().multiply_vector_vector_fourier(
             u_disp_fourier_old * CC.Units.A_TO_BOHR,
             v_old * CC.Units.A_TO_BOHR)
         t3 = time.time()
@@ -2462,7 +2442,7 @@ DETAILS OF ERROR:
         This subroutine computes the gradient in fourier space
 
         It employes the acceleration available thanks
-        to the julia code.
+        to the Fourier backend.
 
         In brief, the calculation performs:
 
@@ -2472,13 +2452,13 @@ DETAILS OF ERROR:
 
         To get the gradient in the q space.
         The method can be easily parallelized,
-        since the julia subroutine returns also the average of the
+        since the Fourier backend subroutine returns also the average of the
         square.
 
         Parameters
         ----------
             - timer : Timer object, optional
-                If present, the time spent in the julia code is added to the timer.
+                If present, the time spent in the Fourier backend is added to the timer.
 
         Results
         -------
@@ -2488,11 +2468,9 @@ DETAILS OF ERROR:
                 The error of the gradient.
                 It does not count the symmetries
         """
-        if not __JULIA_EXT__:
+        if not __FOURIER_EXT__:
             MSG = """
-Error while loading the julia module.
-    This subroutine requires the julia extension.
-    Install it with: pip install juliacall
+    This subroutine requires a Fourier backend: pip install torch or juliacall
     (julia itself is downloaded automatically at first use).
 """
             raise ImportError(MSG)
@@ -2507,7 +2485,7 @@ Error while loading the julia module.
         nat = self.current_dyn.structure.N_atoms
         nat_sc = self.structures[0].N_atoms
 
-        Y_qspace = julia.Main.get_upsilon_fourier(
+        Y_qspace = FourierBackend.get().get_upsilon_fourier(
             self.w_q_current,
             self.pols_q_current,
             self.current_dyn.structure.get_masses_array(),
@@ -2517,7 +2495,7 @@ Error while loading the julia module.
         t3 = time.time()
 
         # Get the v tilde (Yu) vector in fourier space (Bohr^-1)
-        v_tilde = julia.Main.multiply_matrix_vector_fourier(
+        v_tilde = FourierBackend.get().multiply_matrix_vector_fourier(
                 Y_qspace,
                 self.u_disps_qspace * CC.Units.A_TO_BOHR)
 
@@ -2557,7 +2535,7 @@ Error while loading the julia module.
         # f_vector = (self.forces - self.sscha_forces).reshape( (self.N, 3 * nat_sc)) * CC.Units.BOHR_TO_ANGSTROM
         # u_vector = self.u_disps.reshape( (self.N, 3 * nat_sc)) / CC.Units.BOHR_TO_ANGSTROM
 
-        # Call the julia subroutine
+        # Call the Fourier backend subroutine
         delta_forces = self.forces_qspace - self.sscha_forces_qspace
         delta_forces /= CC.Units.A_TO_BOHR
 
@@ -2571,7 +2549,7 @@ Error while loading the julia module.
             new_delta_forces = delta_forces[start_config:end_config, :, :]
             new_rho = self.rho[start_config:end_config]
 
-            phi_grad, phi_grad2 = julia.Main.get_gradient_fourier(
+            phi_grad, phi_grad2 = FourierBackend.get().get_gradient_fourier(
                 new_vtilde,
                 new_delta_forces,
                 new_rho,
@@ -2610,7 +2588,7 @@ Error while loading the julia module.
             timer.add_timer("fourier gradient inverse q", t2-t1)
             timer.add_timer("fourier gradient upsilon q", t3-t2)
             timer.add_timer("fourier gradient Y * u", t4-t3)
-            timer.add_timer("fourier gradient julia", t7-t5)
+            timer.add_timer("fourier gradient " + FourierBackend.name(), t7-t5)
 
         return phi_grad, error_grad
 
@@ -4706,7 +4684,7 @@ def load_ensemble_bin(directory, population, temperature, nqirr=-1):
 
 def _wrapper_julia_get_upsilon_q(*args, **kwargs):
     """Worker function, just for testing"""
-    return julia.Main.get_upsilon_fourier(*args, **kwargs)
+    return FourierBackend.get().get_upsilon_fourier(*args, **kwargs)
 
 def _wrapper_julia_vector_q2r(*args, **kwargs):
     """
@@ -4729,7 +4707,7 @@ def _wrapper_julia_vector_q2r(*args, **kwargs):
 
     """
 
-    return julia.Main.vector_q2r(*args, **kwargs)
+    return FourierBackend.get().vector_q2r(*args, **kwargs)
 
 
 def _wrapper_julia_vector_r2q(*args, **kwargs):
@@ -4752,7 +4730,7 @@ def _wrapper_julia_vector_r2q(*args, **kwargs):
         - vector_q : ndarray (3*nat, nq, n_random)
     """
 
-    return julia.Main.vector_r2q(*args, **kwargs)
+    return FourierBackend.get().vector_r2q(*args, **kwargs)
 
 
 def _wrapper_julia_matrix_vector_fourier(*args, **kwargs):
@@ -4775,7 +4753,7 @@ def _wrapper_julia_matrix_vector_fourier(*args, **kwargs):
             The result of the matrix vector multiplication
     """
 
-    return julia.Main.multiply_matrix_vector_fourier(*args,
+    return FourierBackend.get().multiply_matrix_vector_fourier(*args,
             **kwargs)
 
 def _wrapper_julia_vector_vector_fourier(*args, **kwargs):
@@ -4798,6 +4776,6 @@ def _wrapper_julia_vector_vector_fourier(*args, **kwargs):
             The result of the vector vector multiplication
     """
 
-    return julia.Main.multiply_vector_vector_fourier(*args,
+    return FourierBackend.get().multiply_vector_vector_fourier(*args,
             **kwargs)
     
