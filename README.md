@@ -8,7 +8,7 @@ See more info on the webpage:
 
 ## Easy installation through Anaconda/Mamba
 
-The SSCHA code is available as a Python library, with computationally intensive parts accelerated using C, Fortran, and Julia. 
+The SSCHA code is available as a Python library, with computationally intensive parts accelerated using C, Fortran, and Julia or PyTorch (optionally on GPU). 
 A quick way to install all the requirements to compile the code in a separate environment is to use `Anaconda`.
 Alternatively, when `anaconda` is too slow, we recommend using `mamba` or `micromamba`. Just replace `coda` with `mamba` or `micromamba`, respectively.
 
@@ -20,6 +20,11 @@ pip install cellconstructor python-sscha tdscha
 ```
 
 This is the safest and best way to install the SSCHA. The first line creates a new pristine Python environment with all the required libraries to compile the source code. The second line activates the newly installed environment. Then, the third command installs the additional dependencies, and the last line compiles and installs the SSCHA code.
+
+The heavy Fourier-space kernels of the minimization run on one of two optional backends:
+PyTorch (CPU or GPU) or Julia. If PyTorch is installed it is used by default, otherwise Julia.
+Neither is mandatory: without them the code falls back to the Fortran implementation
+(prior to version 1.4) and continues to run.
 
 Note, the first time you start up a sscha calculation, the code will download (through juliacall) Julia and the extra packages
 needed by the python-julia interface. This process may fail if you do not have an internet connection available.
@@ -132,6 +137,41 @@ export PYTHON_JULIACALL_PROJECT=/path/to/a/julia/environment
 The tdscha extension to compute Raman and IR (from version 1.6.2) uses the same juliacall interface,
 and the required Julia packages are installed automatically: no further setup is needed.
 It is not required to install Julia before TDSCHA; it can also be done at a later time.
+
+### GPU acceleration with PyTorch
+
+The Fourier-space kernels of the SSCHA minimization (gradient, reweighting,
+SSCHA forces) can run with PyTorch, on CPU or GPU.
+This is useful for large supercells and ensembles.
+
+Install PyTorch following https://pytorch.org/get-started/locally/, e.g.
+
+```
+pip install torch                                                       # with CUDA
+pip install torch --index-url https://download.pytorch.org/whl/cpu    # CPU only
+```
+
+or install python-sscha with the `torch` extra: `pip install python-sscha[torch]`.
+
+Check which backend is used (and on which device) with
+
+```
+python -c 'import sscha.FourierBackend as F; F.get(); print(F.name())'
+```
+
+The backend and the device are chosen with environment variables:
+
+| Variable | Values | Default |
+|---|---|---|
+| `SSCHA_FOURIER_BACKEND` | `auto`, `torch`, `julia`, `none` | `auto` (torch, then julia) |
+| `SSCHA_TORCH_DEVICE` | `auto`, `cpu`, `cuda`, `cuda:N` | `auto` (GPU if available) |
+| `SSCHA_JULIA_BACKEND` | `juliacall`, `pyjulia`, `none` | automatic |
+
+Notes
+- Set these variables in the shell or job script, before Python starts:
+they are read when sscha is imported.
+- With MPI, each process uses the GPU `local_rank % n_gpus` of its node.
+- `SSCHA_FOURIER_BACKEND=none` disables the Fourier path and uses the Fortran one.
 
 
 ### Compiling SSCHA

@@ -25,16 +25,6 @@ To use the code, you need to activate the environment:
 
     conda activate sscha
 
-
-The sscha code exploits the julia language to speed up the calculation.
-Julia and its dependencies are downloaded automatically (through juliacall) the first time they are needed.
-To set them up in advance, and check that everything works, run the following command:
-
-.. code-block:: console
-
-   python -c 'import sscha.JuliaExt as J; J.get_main()'
-
-
 And that's it! You can now run the sscha code.
 
 .. code-block:: console
@@ -235,3 +225,31 @@ Note: The keys are c, cpp, and fortran.
     pip install . --config-settings=meson-args="--native-file=native-toolchain.ini"
 
 This method is more explicit and less prone to errors from shell configurations. It ensures that anyone building the project can easily use the exact same toolchain by sharing the native-toolchain.ini file.
+
+Acceleration backends (optional)
+--------------------------------
+
+The most expensive part of the minimization (gradient, reweighting and SSCHA forces in Fourier space) runs on an optional backend: PyTorch (on CPU or GPU) or Julia.
+If PyTorch is installed it is used by default, otherwise Julia; without any of them
+the code uses the Fortran implementation.
+
+**PyTorch** (recommended with a GPU):
+
+.. code-block:: console
+
+   pip install torch
+
+**Julia**: Julia and its dependencies are downloaded automatically (through juliacall)
+the first time they are needed. To set them up in advance:
+
+.. code-block:: console
+
+   python -c 'import sscha.JuliaExt as J; J.get_main()'
+
+To check which backend is in use:
+
+.. code-block:: console
+
+   python -c 'import sscha.FourierBackend as F; F.get(); print(F.name())'
+
+See :ref:`fourier-backends` for how to choose the backend and the device.

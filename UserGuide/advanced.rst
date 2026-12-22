@@ -313,3 +313,78 @@ This is *ModeLock.CFG_ProjectStructure*. If you want to constrain both the dynam
 	minim.run(custom_function_gradient = my_constrain)
 
 Resuming, *custom functions* can be used to inject your personal code inside each SSCHA iteration. Proper use of this function gives you full control over the minimization and allows you to personalize the SSCHA without editing the source code.
+
+.. _fourier-backends:
+
+Fourier backends: PyTorch, GPU and Julia
+----------------------------------------
+
+When a backend is available, the minimization works in Fourier space
+(``Ensemble.fourier_gradient`` and ``SSCHA_Minimizer.use_julia`` are True by default):
+gradient, importance-sampling weights and SSCHA forces are computed per q point,
+which is much faster than the real-space Fortran path on large supercells.
+
+These kernels are provided by one of two interchangeable backends, selected by
+:mod:`sscha.FourierBackend`:
+
+* ``torch``: PyTorch, on CPU or GPU (``sscha.TorchKernels``);
+* ``julia``: the original Julia implementation (``sscha.JuliaExt``).
+
+The backend is initialized at the first use and a line in the output reports which one (and which device) is used:
+
+.. code-block:: console
+
+   [sscha] Fourier backend: torch (cuda:0 (NVIDIA A100-SXM4-80GB))
+
+Choose the backend with ``SSCHA_FOURIER_BACKEND`` (``auto``, ``torch``, ``julia``, ``none``)
+and the PyTorch device with ``SSCHA_TORCH_DEVICE`` (``auto``, ``cpu``, ``cuda``, ``cuda:N``), e.g.
+
+.. code-block:: console
+
+   SSCHA_FOURIER_BACKEND=torch SSCHA_TORCH_DEVICE=cuda python my_sscha.py
+
+Requesting a backend explicitly raises an error if it is not working,
+while ``auto`` silently falls back to the next one: use the explicit form to test a new installation.
+
+To use the real-space Fortran path even if a backend is installed, set
+
+.. code-block:: console
+
+   SSCHA_FOURIER_BACKEND=none python my_sscha.py
+
+No backend is loaded, and both ``Ensemble.fourier_gradient``
+and ``SSCHA_Minimizer.use_julia`` default to False. With ``mpirun`` from OpenMPI, export it to all the processes with ``-x SSCHA_FOURIER_BACKEND``.
+
+From a script, both flags must be switched off, consistently,
+before the ensemble is generated or loaded:
+
+.. code-block:: python
+
+   ensemble = sscha.Ensemble.Ensemble(dyn, T)
+   ensemble.fourier_gradient = False      # Fourier transforms in Ensemble
+   ensemble.generate(N)                   
+
+   minim = sscha.SchaMinimizer.SSCHA_Minimizer(ensemble)
+   minim.use_julia = False                # gradient and weights in SSCHA_Minimizer
+
+Setting only ``minim.use_julia = False`` is not enough: the ensemble keeps computing
+its Fourier-space quantities with the backend. Note also that the backend is
+initialized when the Ensemble is created, so the environment variable is the only way
+to avoid loading PyTorch or Julia at all.
+
+Running with MPI and GPUs
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+With ``mpirun``, every process uses the GPU ``local_rank % n_gpus`` of its node.
+Use one MPI process per GPU when possible: more processes per GPU work,
+but each one opens its own CUDA context (a few hundreds MB of GPU memory).
+If the GPU is shared with a machine-learning potential and memory is tight,
+use ``SSCHA_TORCH_DEVICE=cpu``.
+#TODO
+Performance notes
+^^^^^^^^^^^^^^^^^
+
+* All the kernels run in double precision (float64/complex128). Data-center GPUs
+  (A100, H100, ...) have full FP64 throughput; on consumer GPUs (GeForce/RTX) the gain may be small.
+* The GPU pays off on large systems (many atoms in the supercell and many configurations).
+  For small systems the CPU backends are comparable.

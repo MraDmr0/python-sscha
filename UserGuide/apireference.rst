@@ -77,4 +77,3 @@ The input in &cluster namespace is interpreted in this module
 .. autoclass:: sscha.Cluster.Cluster
    :members:
 
-      

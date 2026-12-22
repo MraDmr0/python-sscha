@@ -406,6 +406,17 @@ How do I lock a special atom in the minimization?
 
     A more detailed and working example that fixes also the degrees of freedom of the dynamical matrix is reported in the FixAtoms example.
 
+How do I know if the GPU is used?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Look for the line ``[sscha] Fourier backend: ...`` at the beginning of the minimization.
+It reports the backend (torch or julia) and the device. To force the GPU, and get an error if it is not available, run with ``SSCHA_FOURIER_BACKEND=torch SSCHA_TORCH_DEVICE=cuda``.
+See :ref:`fourier-backends`.
+
+I have both PyTorch and Julia installed: which one is used?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+PyTorch, if it works, otherwise Julia. Set ``SSCHA_FOURIER_BACKEND=julia`` to force Julia.
 
 
     

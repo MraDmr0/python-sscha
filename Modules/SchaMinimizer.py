@@ -142,6 +142,7 @@ class SSCHA_Minimizer(object):
                 NOTE: Only sdes is currently implemented.
             lambda_a : float
                 The force constant minimization step.
+            use_julia : bool — use the Fourier-space path (PyTorch or Julia backend). Default True if a backend is available. The name is kept for backward compatibility.
             **kwargs : any other attribute of this class
         """
 
